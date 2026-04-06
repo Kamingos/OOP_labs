@@ -1,5 +1,6 @@
 ﻿import { motion } from "motion/react";
 import { useParams } from "react-router-dom";
+import CanvasScene from "../components/CanvasScene.tsx";
 
 const Editor = () => {
     const { id } = useParams<{ id: string }>();
@@ -18,7 +19,10 @@ const Editor = () => {
                     {/* Инструменты */}
                 </aside>
 
-                <main className="flex-1 bg-slate-100 overflow-auto">
+                <main className="flex-1 bg-slate-100 overflow-auto" style={{ width: '100%', height: '100%' }}>
+                    <CanvasScene lineAlg={"wu"}>
+                        
+                    </CanvasScene>
                     {/* Холст */}
                 </main>
 
