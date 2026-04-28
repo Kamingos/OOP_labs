@@ -1,24 +1,28 @@
 ﻿import {Mat3, mat3} from '../math/mat3.ts'
 
 import { test, expect } from "vitest";
-function expectMatCloseTo(actual: Mat3, expected: Mat3, eps = 1e-9) {
+function expectMatCloseTo(actual: Mat3, expected: Mat3, eps = 1e-9) 
+{
     for (let i = 0; i < 9; i++) {
         expect(actual[i]).toBeCloseTo(expected[i], Math.log10(1 / eps));
     }
 }
-function expectAffine(m: Mat3) {
+function expectAffine(m: Mat3) 
+{
     expect(m[6]).toBeCloseTo(0);
     expect(m[7]).toBeCloseTo(0);
     expect(m[8]).toBeCloseTo(1);
 }
-test("identity: full matrix", () => {
+test("identity: full matrix", () => 
+{
     const I = mat3.identity();
     const expected: Mat3 = [1,0,0, 0,1,0, 0,0,1];
     expectMatCloseTo(I, expected);
     expectAffine(I);
 });
 
-test("translate: exact matrix and transformPoint", () => {
+test("translate: exact matrix and transformPoint", () => 
+{
     const tx = 10, ty = -5;
     const T = mat3.translate(tx, ty);
     const expected: Mat3 = [1,0,tx, 0,1,ty, 0,0,1];
@@ -29,7 +33,8 @@ test("translate: exact matrix and transformPoint", () => {
     expect(p.y).toBeCloseTo(4 + ty);
 });
 
-test("scale: exact matrix and point behavior", () => {
+test("scale: exact matrix and point behavior", () => 
+{
     const sx = 2, sy = 0.5;
     const S = mat3.scale(sx, sy);
     const expected: Mat3 = [sx,0,0, 0,sy,0, 0,0,1];
@@ -40,10 +45,13 @@ test("scale: exact matrix and point behavior", () => {
     expect(p.y).toBeCloseTo(6 * sy);
 });
 
-test("rotate: 0 and 90 degrees (explicit expected values)", () => {
+test("rotate: 0 and 90 degrees (explicit expected values)", () => 
+{
     const r0 = mat3.rotate(0);
+    
     expectMatCloseTo(r0, mat3.identity());
     expectAffine(r0);
+    
     const angle = Math.PI / 2;
     const r90 = mat3.rotate(angle);
     const expected90: Mat3 = [Math.cos(angle), -Math.sin(angle), 0,
