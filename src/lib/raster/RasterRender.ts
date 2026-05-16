@@ -395,16 +395,19 @@ export class RasterRenderer
     {
         if (points.length < 2) return;
 
-        const halfWidth = width / 2;
-
-        for (let i = 0; i < points.length; i++) 
+        for (let i = 0; i < points.length - 1; i++) 
         {
             const p1 = points[i];
-            const p2 = points[(i + 1) % points.length];
+            const p2 = points[i + 1];
             
             this.strokeLine(p1.x, p1.y, p2.x, p2.y, color, width);
-            
-            this.fillCircle(p1.x, p1.y, halfWidth, color);
+        }
+        
+        // Для замкнутых полигонов рисуем последний сегмент
+        if (points.length >= 3) {
+            const last = points[points.length - 1];
+            const first = points[0];
+            this.strokeLine(last.x, last.y, first.x, first.y, color, width);
         }
     }
 }
