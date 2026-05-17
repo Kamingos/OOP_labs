@@ -368,7 +368,7 @@ export class RasterRenderer
         const len = Math.sqrt(dx * dx + dy * dy);
         
         if (len === 0) {
-            this.fillCircle(x0, y0, halfWidth, color);
+            // Пропускаем отрисовку нулевой длины
             return;
         }
         
@@ -386,9 +386,7 @@ export class RasterRenderer
         ];
         
         this.fillPolygon(rectPoints, color);
-        
-        this.fillCircle(x0, y0, halfWidth, color);
-        this.fillCircle(x1, y1, halfWidth, color);
+        // Убраны fillCircle - линии теперь имеют острые концы без кругов
     }
 
     strokePolygon(points: { x: number; y: number }[], color: RGBA, width = 1)

@@ -78,7 +78,8 @@ export class CubicBezier extends Shape {
         const len1 = Math.sqrt(Math.pow(this._p2.x - this._p1.x, 2) + Math.pow(this._p2.y - this._p1.y, 2));
         const len2 = Math.sqrt(Math.pow(this._p3.x - this._p2.x, 2) + Math.pow(this._p3.y - this._p2.y, 2));
         const maxLength = Math.max(len0, Math.max(len1, len2));
-        const steps = Math.max(10, Math.ceil(maxLength / flatness));
+        // Больше шагов для плавности
+        const steps = Math.max(20, Math.ceil(maxLength / flatness));
         return steps;
     }
 
@@ -125,10 +126,7 @@ export class CubicBezier extends Shape {
         if (this.strokeOpacity > 0 && this.strokeWidth > 0) {
             r.strokePolygon(points, this.getStrokeColor(), this.strokeWidth);
         }
-        
-        if (this.fillOpacity > 0) {
-            r.fillPolygon(points, this.getFillColor());
-        }
+        // Кривые Безье не заполняются - только stroke
     }
 
     hitTest(px: number, py: number): boolean

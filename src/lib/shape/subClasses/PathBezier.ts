@@ -55,7 +55,8 @@ export class PathBezier extends Shape {
     flattenDevicePoints(flatness: number): Point2D[] {
         if (this._points.length === 0) return [];
 
-        switch (this._mode) {
+        switch (this._mode) 
+        {
             case 'polyline':
                 return this.flattenPolyline(flatness);
             case 'bezier':
@@ -107,13 +108,15 @@ export class PathBezier extends Shape {
 
     private flattenCubicBezier(p0: Point2D, p1: Point2D, p2: Point2D, p3: Point2D, flatness: number): Point2D[] {
         const points: Point2D[] = [];
-        const steps = Math.max(10, Math.ceil(
-            Math.max(
-                Math.sqrt(Math.pow(p1.x - p0.x, 2) + Math.pow(p1.y - p0.y, 2)),
-                Math.sqrt(Math.pow(p2.x - p1.x, 2) + Math.pow(p2.y - p1.y, 2)),
-                Math.sqrt(Math.pow(p3.x - p2.x, 2) + Math.pow(p3.y - p2.y, 2))
-            ) / flatness
-        ));
+        
+        // Улучшенный расчёт количества шагов для плавности кривой
+        const len0 = Math.sqrt(Math.pow(p1.x - p0.x, 2) + Math.pow(p1.y - p0.y, 2));
+        const len1 = Math.sqrt(Math.pow(p2.x - p1.x, 2) + Math.pow(p2.y - p1.y, 2));
+        const len2 = Math.sqrt(Math.pow(p3.x - p2.x, 2) + Math.pow(p3.y - p2.y, 2));
+        const maxLength = Math.max(len0, Math.max(len1, len2));
+        
+        // Больше шагов для более плавной кривой
+        const steps = Math.max(20, Math.ceil(maxLength / flatness));
 
         for (let i = 0; i <= steps; i++) {
             const t = i / steps;
@@ -136,29 +139,48 @@ export class PathBezier extends Shape {
         const beziers: Point2D[] = [];
         const n = this._points.length;
         
-        if (n < 4) return this._points.map(p => ({ ...p }));
+        if (n < 2) return this._points.map(p => ({ ...p }));
+        if (n === 2) {
+            // Для двух точек просто линия
+            return [this._points[0], this._points[1], this._points[1], this._points[1]];
+        }
 
-        const numSegments = this._closed ? n : n - 3;
+        // Для Catmull-Rom:
+        // - Открытый сплайн: numSegments = n - 1 (проходит через все точки)
+        // - Замкнутый: numSegments = n (полный цикл)
+        const numSegments = this._closed ? n : n - 1;
 
         for (let i = 0; i < numSegments; i++) {
-            const p0Idx = this._closed ? ((i - 1 + n) % n) : Math.max(0, i - 1);
-            const p1Idx = i;
-            const p2Idx = Math.min(i + 1, n - 1);
-            const p3Idx = this._closed ? ((i + 2) % n) : Math.min(i + 2, n - 1);
+            let p0Idx, p1Idx, p2Idx, p3Idx;
+            
+            if (this._closed) {
+                // Замкнутый сплайн: все индексы по модулю n
+                p0Idx = (i - 1 + n) % n;
+                p1Idx = i;
+                p2Idx = (i + 1) % n;
+                p3Idx = (i + 2) % n;
+            } else {
+                // Открытый сплайн: 
+                // Последний сегмент использует последнюю точку дважды для p3
+                p0Idx = i === 0 ? 0 : i - 1;
+                p1Idx = i;
+                p2Idx = (i + 1) % n;
+                p3Idx = i === n - 2 ? n - 1 : i + 2;
+            }
 
             const p0 = this._points[p0Idx];
             const p1 = this._points[p1Idx];
             const p2 = this._points[p2Idx];
             const p3 = this._points[p3Idx];
 
-            // Конвертация Catmull-Rom в Cubic Bezier
-            // tension = 0.5 для стандартного Catmull-Rom
+            // Catmull-Rom to Cubic Bezier конвертация
+            // alpha = 0 (кардинальный сплайн) дает tension = 0.5
             const tension = 0.5;
             
-            const cp1x = p1.x + (p2.x - p0.x) * tension / 6;
-            const cp1y = p1.y + (p2.y - p0.y) * tension / 6;
-            const cp2x = p2.x - (p3.x - p1.x) * tension / 6;
-            const cp2y = p2.y - (p3.y - p1.y) * tension / 6;
+            const cp1x = p1.x + (p2.x - p0.x) * tension / 2;
+            const cp1y = p1.y + (p2.y - p0.y) * tension / 2;
+            const cp2x = p2.x - (p3.x - p1.x) * tension / 2;
+            const cp2y = p2.y - (p3.y - p1.y) * tension / 2;
 
             beziers.push({ ...p1 }, { x: cp1x, y: cp1y }, { x: cp2x, y: cp2y }, { ...p2 });
         }
@@ -240,7 +262,7 @@ export class PathBezier extends Shape {
     }
 
     getBounds(): Bounds | null {
-        const flatness = 2;
+        const flatness = 5;
         const points = this.flattenDevicePoints(flatness);
         return Bounds.fromPoints(points);
     }

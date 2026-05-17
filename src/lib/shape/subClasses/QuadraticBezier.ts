@@ -57,11 +57,12 @@ export class QuadraticBezier extends Shape
     }
 
     private calculateStepsForFlatness(flatness: number): number {
-        // Оценка длины хорды для определения необходимого количества шагов
+        // Оценка длины для определения необходимого количества шагов
         const len0 = Math.sqrt(Math.pow(this._p1.x - this._p0.x, 2) + Math.pow(this._p1.y - this._p0.y, 2));
         const len1 = Math.sqrt(Math.pow(this._p2.x - this._p1.x, 2) + Math.pow(this._p2.y - this._p1.y, 2));
         const maxLength = Math.max(len0, len1);
-        const steps = Math.max(10, Math.ceil(maxLength / flatness));
+        // Больше шагов для плавности
+        const steps = Math.max(20, Math.ceil(maxLength / flatness));
         return steps;
     }
 
@@ -109,10 +110,7 @@ export class QuadraticBezier extends Shape
         if (this.strokeOpacity > 0 && this.strokeWidth > 0) {
             r.strokePolygon(points, this.getStrokeColor(), this.strokeWidth);
         }
-        
-        if (this.fillOpacity > 0) {
-            r.fillPolygon(points, this.getFillColor());
-        }
+        // Кривые Безье не заполняются - только stroke
     }
 
     hitTest(px: number, py: number): boolean {
