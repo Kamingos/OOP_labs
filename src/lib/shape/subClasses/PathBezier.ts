@@ -273,12 +273,27 @@ export class PathBezier extends Shape {
 
         if (points.length < 2) return;
 
-        if (this.fillOpacity > 0 && this._closed) {
-            r.fillPolygon(points, this.getFillColor());
+        if (this.fillOpacity > 0 && this._closed && points.length > 2) {
+            // Для замкнутой кривой добавляем первую точку в конец
+            const closedPoints = [...points, points[0]];
+            r.fillPolygon(closedPoints, this.getFillColor());
         }
 
         if (this.strokeOpacity > 0 && this.strokeWidth > 0) {
-            r.strokePolygon(points, this.getStrokeColor(), this.strokeWidth);
+            if (this._closed && points.length > 2) {
+                // Замкнутая кривая - рисуем полигон
+                r.strokePolygon(points, this.getStrokeColor(), this.strokeWidth);
+            } else {
+                // Открытая кривая - рисуем каждый сегмент отдельно
+                for (let i = 0; i < points.length - 1; i++) {
+                    r.strokeLine(
+                        points[i].x, points[i].y,
+                        points[i + 1].x, points[i + 1].y,
+                        this.getStrokeColor(),
+                        this.strokeWidth
+                    );
+                }
+            }
         }
     }
 

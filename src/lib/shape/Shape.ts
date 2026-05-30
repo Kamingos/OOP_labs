@@ -100,7 +100,16 @@ export abstract class Shape
     abstract getLocalBounds(): Bounds | null;
     abstract toJSON(): any;
 
-    protected getFillColor(): RGBA 
+    // Default implementation for shapes without control points
+    getControlPoints(): Point2D[] | null {
+        return null;
+    }
+
+    setControlPoint(_idx: number, _pt: Point2D): void {
+        throw new Error('setControlPoint not supported for this shape');
+    }
+
+    protected getFillColor(): RGBA
     {
         return hexToRGBA(this.fillStyle, Math.floor(this.fillOpacity * 255));
     }
