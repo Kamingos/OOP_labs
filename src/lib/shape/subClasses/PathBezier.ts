@@ -173,7 +173,7 @@ export class PathBezier extends Shape {
             const p2 = this._points[p2Idx];
             const p3 = this._points[p3Idx];
 
-            // Catmull-Rom to Cubic Bezier конвертация
+            // Catmull-Rom в Cubic Bezier конвертация
             // alpha = 0 (кардинальный сплайн) дает tension = 0.5
             const tension = 0.5;
             
@@ -222,6 +222,19 @@ export class PathBezier extends Shape {
 
     addPoint(point: Point2D): void {
         this._points.push({ ...point });
+    }
+
+    /**
+     * Добавляет новую точку в путь в заданных координатах
+     * @param point - точка в локальных координатах для добавления
+     * @returns индекс добавленной точки
+     */
+    insertPointNear(point: Point2D): number {
+        // Для всех режимов просто добавляем точку в конец списка
+        // Для polyline - это логично (добавляем следующую вершину)
+        // Для bezier/catmull - новые точки будут использоваться для построения кривой
+        this._points.push({ ...point });
+        return this._points.length - 1;
     }
 
     removePoint(index: number): void {

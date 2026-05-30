@@ -100,13 +100,13 @@ export abstract class Shape
     abstract getLocalBounds(): Bounds | null;
     abstract toJSON(): any;
 
-    // Default implementation for shapes without control points
+    // Стандартная реализация для фигур без контрольных точек
     getControlPoints(): Point2D[] | null {
         return null;
     }
 
     setControlPoint(_idx: number, _pt: Point2D): void {
-        throw new Error('setControlPoint not supported for this shape');
+        throw new Error('setControlPoint не поддерживается для этой фигуры');
     }
 
     protected getFillColor(): RGBA

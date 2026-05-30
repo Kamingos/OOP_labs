@@ -10,7 +10,7 @@ import { QuadraticBezier } from "../lib/shape/subClasses/QuadraticBezier";
 import { CubicBezier } from "../lib/shape/subClasses/CubicBezier";
 import { Point2D } from "../lib/math/mat3";
 
-type EditorMode = 'idle' | 'move' | 'resize' | 'rotate' | 'editPoints';
+type EditorMode = 'idle' | 'move' | 'resize' | 'rotate' | 'editPoints' | 'addPoint';
 type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | null;
 
 interface ShapeStartData {
@@ -37,7 +37,7 @@ export default function EditorCanvas() {
     const containerRef = useRef<HTMLDivElement>(null);
     const rendererRef = useRef<RasterRenderer | null>(null);
 
-    // Editor state
+    // Состояние редактора
     const [shapes, setShapes] = useState<Shape[]>([]);
     const [selectedShapeId, setSelectedShapeId] = useState<number | null>(null);
     const [mode, setMode] = useState<EditorMode>('idle');
@@ -45,36 +45,40 @@ export default function EditorCanvas() {
     const [hoveredHandle, setHoveredHandle] = useState<ResizeHandle | 'rotate' | null>(null);
     const [hoveredPointIndex, setHoveredPointIndex] = useState<number | null>(null);
     const [hoveredShapeId, setHoveredShapeId] = useState<number | null>(null);
+    const [addPointPosition, setAddPointPosition] = useState<Point2D | null>(null);
     const [cursorPos, setCursorPos] = useState<Point2D>({ x: 0, y: 0 });
 
-    // History for undo/redo
+    // Состояние режима добавления точек
+    const isAddPointMode = mode === 'addPoint';
+
+    // История для отмены/повтора действий
     const historyRef = useRef<HistoryState[]>([]);
     const historyIndexRef = useRef<number>(-1);
 
-    // Temporary data during operations
+    // Временные данные во время операций
     const startDataRef = useRef<ShapeStartData | null>(null);
     const startPointRef = useRef<Point2D | null>(null);
     const editPointIndexRef = useRef<number | null>(null);
 
-    // Debounce rendering
+    // Debounce рендеринга (requestAnimationFrame)
     const rafRef = useRef<number | null>(null);
 
-    // Helper: Add state to history
+    // Функция: добавление состояния в историю
     const addToHistoryDirect = useCallback((shapesToAdd: Shape[], selectedId: number | null) => {
-        // Clone shapes for history, creating a snapshot
+        // Клонируем фигуры для истории, создавая снимок
         const copiedShapes = shapesToAdd.map(s => {
             const cloned = s.clone();
             return cloned;
         });
 
-        // Find the index of the selected shape in the new cloned array
-        // The selected shape in the original array should still exist in the cloned array
-        // at the same index (though with a different id if it was cloned)
+        // Находим индекс выбранной фигуры в новом клонированном массиве
+        // Выбранная фигура в оригинальном массиве должна существовать в клонированном
+        // на том же индексе (но с другим id если она была клонирована)
         let newSelectedId = selectedId;
         if (selectedId !== null) {
             const originalIndex = shapesToAdd.findIndex(s => s.id === selectedId);
             if (originalIndex !== -1 && originalIndex < copiedShapes.length) {
-                // Get the id of the cloned shape at this index
+                // Получаем id клонированной фигуры на этом индексе
                 newSelectedId = copiedShapes[originalIndex].id;
             }
         }
@@ -89,12 +93,12 @@ export default function EditorCanvas() {
         historyIndexRef.current++;
     }, []);
 
-    // For use in callbacks where state is already updated
+    // Для использования в callback'ах, когда состояние уже обновлено
     const addToHistory = useCallback(() => {
         addToHistoryDirect(shapes, selectedShapeId);
     }, [shapes, selectedShapeId, addToHistoryDirect]);
 
-    // Undo
+    // Отмена действия (Undo)
     const undo = useCallback(() => {
         if (historyIndexRef.current > 0) {
             historyIndexRef.current--;
@@ -104,7 +108,7 @@ export default function EditorCanvas() {
         }
     }, []);
 
-    // Redo
+    // Повтор действия (Redo)
     const redo = useCallback(() => {
         if (historyIndexRef.current < historyRef.current.length - 1) {
             historyIndexRef.current++;
@@ -114,7 +118,7 @@ export default function EditorCanvas() {
         }
     }, []);
 
-    // Create rectangle
+    // Создание прямоугольника
     const createRectangle = useCallback(() => {
         const renderer = rendererRef.current;
         if (!renderer) return;
@@ -133,7 +137,7 @@ export default function EditorCanvas() {
         addToHistoryDirect(updatedShapes, newRect.id);
     }, [shapes, addToHistoryDirect]);
 
-    // Create ellipse
+    // Создание эллипса
     const createEllipse = useCallback(() => {
         const renderer = rendererRef.current;
         if (!renderer) return;
@@ -152,14 +156,14 @@ export default function EditorCanvas() {
         addToHistoryDirect(updatedShapes, newOval.id);
     }, [shapes, addToHistoryDirect]);
 
-    // Create Bezier curve (Catmull-Rom spline)
+    // Создание кривой Безье (сплайн Catmull-Rom)
     const createBezierCurve = useCallback(() => {
         const renderer = rendererRef.current;
         if (!renderer) return;
 
         const newBezier = new PathBezier('catmull', false);
         
-        // Points in local coordinates of the shape (centered at origin)
+        // Точки в локальных координатах фигуры (центр в начале координат)
         newBezier.addPointLocal(-50, -50);
         newBezier.addPointLocal(-25, 50);
         newBezier.addPointLocal(25, -50);
@@ -177,7 +181,7 @@ export default function EditorCanvas() {
         addToHistoryDirect(updatedShapes, newBezier.id);
     }, [shapes, addToHistoryDirect]);
 
-    // Create Triangle
+    // Создание треугольника
     const createTriangle = useCallback(() => {
         const renderer = rendererRef.current;
         if (!renderer) return;
@@ -196,7 +200,7 @@ export default function EditorCanvas() {
         addToHistoryDirect(updatedShapes, newTriangle.id);
     }, [shapes, addToHistoryDirect]);
 
-    // Create Line
+    // Создание линии
     const createLine = useCallback(() => {
         const renderer = rendererRef.current;
         if (!renderer) return;
@@ -214,12 +218,12 @@ export default function EditorCanvas() {
         addToHistoryDirect(updatedShapes, newLine.id);
     }, [shapes, addToHistoryDirect]);
 
-    // Create Quadratic Bezier curve
+    // Создание квадратичной кривой Безье
     const createQuadraticBezier = useCallback(() => {
         const renderer = rendererRef.current;
         if (!renderer) return;
 
-        // Quadratic curve: start, control point, end (centered around origin)
+        // Квадратичная кривая: начало, контрольная точка, конец (центрировано вокруг начала координат)
         const newQuad = new QuadraticBezier(-50, 50, 0, -50, 50, 50, false);
         newQuad.transform.x = renderer.width / 2;
         newQuad.transform.y = renderer.height / 2;
@@ -233,12 +237,12 @@ export default function EditorCanvas() {
         addToHistoryDirect(updatedShapes, newQuad.id);
     }, [shapes, addToHistoryDirect]);
 
-    // Create Cubic Bezier curve
+    // Создание кубической кривой Безье
     const createCubicBezier = useCallback(() => {
         const renderer = rendererRef.current;
         if (!renderer) return;
 
-        // Cubic curve: start, control1, control2, end (centered around origin)
+        // Кубическая кривая: начало, контрольная1, контрольная2, конец (центрировано вокруг начала координат)
         const newCubic = new CubicBezier(-50, 50, -25, -50, 25, 50, 50, -50, false);
         newCubic.transform.x = renderer.width / 2;
         newCubic.transform.y = renderer.height / 2;
@@ -252,7 +256,7 @@ export default function EditorCanvas() {
         addToHistoryDirect(updatedShapes, newCubic.id);
     }, [shapes, addToHistoryDirect]);
 
-    // Delete selected shape
+    // Удаление выбранной фигуры
     const deleteSelected = useCallback(() => {
         if (selectedShapeId === null) return;
 
@@ -262,14 +266,14 @@ export default function EditorCanvas() {
         addToHistoryDirect(updatedShapes, null);
     }, [shapes, selectedShapeId, addToHistoryDirect]);
 
-    // Toggle closed property for curve shapes
+    // Переключение свойства замкнутости для кривых
     const toggleCurveClosed = useCallback(() => {
         if (selectedShapeId === null) return;
 
         const shape = shapes.find(s => s.id === selectedShapeId);
         if (!shape) return;
 
-        // Check if shape has closed property (PathBezier, QuadraticBezier, CubicBezier)
+        // Проверка наличия свойства closed (PathBezier, QuadraticBezier, CubicBezier)
         if ('closed' in shape) {
             const curveShape = shape as any;
             const newClosed = !curveShape.closed;
@@ -281,14 +285,20 @@ export default function EditorCanvas() {
         }
     }, [shapes, selectedShapeId, addToHistoryDirect]);
 
-    // Check if selected shape is a curve with closed property
+    // Проверка, является ли выбранная фигура кривой с свойством closed
     const isCurveSelected = useCallback(() => {
         if (selectedShapeId === null) return false;
         const shape = shapes.find(s => s.id === selectedShapeId);
         return shape !== undefined && 'closed' in shape;
     }, [shapes, selectedShapeId]);
 
-    // Move shape forward in layers
+    // Переключение режима добавления точки
+    const toggleAddPointMode = useCallback(() => {
+        setMode(prev => prev === 'addPoint' ? 'idle' : 'addPoint');
+        setAddPointPosition(null);
+    }, []);
+
+    // Перемещение фигуры вперед по слоям
     const moveShapeForward = useCallback((shapeId: number) => {
         const index = shapes.findIndex(s => s.id === shapeId);
         if (index === -1 || index === shapes.length - 1) return;
@@ -299,7 +309,7 @@ export default function EditorCanvas() {
         addToHistoryDirect(updatedShapes, selectedShapeId);
     }, [shapes, selectedShapeId, addToHistoryDirect]);
 
-    // Move shape backward in layers
+    // Перемещение фигуры назад по слоям
     const moveShapeBackward = useCallback((shapeId: number) => {
         const index = shapes.findIndex(s => s.id === shapeId);
         if (index === -1 || index === 0) return;
@@ -310,9 +320,9 @@ export default function EditorCanvas() {
         addToHistoryDirect(updatedShapes, selectedShapeId);
     }, [shapes, selectedShapeId, addToHistoryDirect]);
 
-    // Get shape at device coordinates
+    // Получение фигуры по экранным координатам
     const getShapeAtPoint = useCallback((px: number, py: number): Shape | null => {
-        // Iterate shapes in reverse (top to bottom in rendering order)
+        // Итерируем фигуры в обратном порядке (сверху вниз по порядку отрисовки)
         for (let i = shapes.length - 1; i >= 0; i--) {
             if (shapes[i].hitTest(px, py)) {
                 return shapes[i];
@@ -321,7 +331,7 @@ export default function EditorCanvas() {
         return null;
     }, [shapes]);
 
-    // Get bounds rectangle around shape
+    // Получение границ фигуры (AABB)
     const getShapeBoundsCorners = useCallback((shape: Shape): Point2D[] | null => {
         const bounds = shape.getBounds();
         if (!bounds) return null;
@@ -338,7 +348,7 @@ export default function EditorCanvas() {
         ];
     }, []);
 
-    // Get handle at device coordinates
+    // Получение ручки изменения размера по экранным координатам
     const getHandleAtPoint = useCallback((shape: Shape, px: number, py: number): ResizeHandle | 'rotate' | null => {
         const bounds = shape.getBounds();
         if (!bounds) return null;
@@ -357,7 +367,7 @@ export default function EditorCanvas() {
             ['w', corners[7]],
         ];
 
-        // Check resize handles
+        // Проверка ручек изменения размера
         for (const [handle, pos] of handles) {
             const dist = Math.hypot(px - pos.x, py - pos.y);
             if (dist <= HANDLE_SIZE) {
@@ -365,7 +375,7 @@ export default function EditorCanvas() {
             }
         }
 
-        // Check rotation handle
+        // Проверка ручки вращения
         const center = { x: bounds.centerX, y: bounds.centerY };
         const topMid = corners[1];
         const dir = Math.atan2(topMid.y - center.y, topMid.x - center.x);
@@ -379,7 +389,7 @@ export default function EditorCanvas() {
         return null;
     }, [getShapeBoundsCorners]);
 
-    // Get control point index at device coordinates (for shapes with control points)
+    // Получение индекса контрольной точки по экранным координатам (для фигур с контрольными точками)
     const getPointAtPosition = useCallback((shape: Shape, px: number, py: number): number | null => {
         const points = shape.getControlPoints?.();
         if (!points) return null;
@@ -394,12 +404,12 @@ export default function EditorCanvas() {
         return null;
     }, []);
 
-    // Get device pixel ratio for mouse coordinate correction
+    // Получение соотношения пикселей устройства для коррекции координат мыши
     const getDevicePixelRatio = useCallback(() => {
         return window.devicePixelRatio || 1;
     }, []);
 
-    // Convert canvas coordinates to device coordinates
+    // Преобразование координат канваса в координаты устройства
     const getDeviceCoordinates = useCallback((clientX: number, clientY: number): Point2D => {
         const canvas = canvasRef.current;
         if (!canvas) return { x: 0, y: 0 };
@@ -413,12 +423,30 @@ export default function EditorCanvas() {
         };
     }, [getDevicePixelRatio]);
 
-    // Mouse down handler
+    // Обработчик нажатия кнопки мыши
     const handlePointerDown = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
         const point = getDeviceCoordinates(e.clientX, e.clientY);
         const selectedShape = selectedShapeId ? shapes.find(s => s.id === selectedShapeId) : null;
 
         (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId);
+
+        // Обработка режима добавления точки - клик для добавления точки
+        if (isAddPointMode && selectedShape && selectedShape.constructor.name === 'PathBezier') {
+            const pathBezier = selectedShape as PathBezier;
+            
+            // Преобразование координат устройства в локальные координаты
+            const localPoint = pathBezier.transformPointToLocal(point.x, point.y);
+            if (localPoint) {
+                // Вставка новой точки рядом с позицией клика
+                pathBezier.insertPointNear(localPoint);
+                
+                const updatedShapes = [...shapes];
+                setShapes(updatedShapes);
+                addToHistoryDirect(updatedShapes, selectedShapeId);
+                setAddPointPosition(null);
+            }
+            return;
+        }
 
         if (selectedShape) {
             const handle = getHandleAtPoint(selectedShape, point.x, point.y);
@@ -481,7 +509,7 @@ export default function EditorCanvas() {
             }
         }
 
-        // Click on canvas to select or deselect
+        // Клик по канвасу для выбора или снятия выделения
         const shape = getShapeAtPoint(point.x, point.y);
         if (shape) {
             setSelectedShapeId(shape.id);
@@ -505,25 +533,36 @@ export default function EditorCanvas() {
         getHandleAtPoint,
         getPointAtPosition,
         getShapeAtPoint,
+        isAddPointMode,
+        addToHistoryDirect,
     ]);
 
-    // Mouse move handler
+    // Обработчик перемещения мыши
     const handlePointerMove = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
         const point = getDeviceCoordinates(e.clientX, e.clientY);
         setCursorPos(point);
 
         const selectedShape = selectedShapeId ? shapes.find(s => s.id === selectedShapeId) : null;
 
+        // Обработка режима добавления точки - показ превью везде на канвасе для PathBezier
+        if (isAddPointMode && selectedShape && selectedShape.constructor.name === 'PathBezier') {
+            setAddPointPosition(point);
+            return;
+        } else if (isAddPointMode) {
+            // Очистка превью, если не выбран PathBezier
+            setAddPointPosition(null);
+        }
+
         if (!selectedShape) {
             setHoveredHandle(null);
             setHoveredPointIndex(null);
-            // Check if hovering over any shape
+            // Проверка наведения на любую фигуру
             const hoveredShape = getShapeAtPoint(point.x, point.y);
             setHoveredShapeId(hoveredShape?.id || null);
             return;
         }
 
-        // Update hover state
+        // Обновление состояния наведения
         if (mode === 'idle') {
             const handle = getHandleAtPoint(selectedShape, point.x, point.y);
             setHoveredHandle(handle);
@@ -536,7 +575,7 @@ export default function EditorCanvas() {
             }
         }
 
-        // Handle operations
+        // Обработка операций
         if (mode === 'move' && startPointRef.current && startDataRef.current) {
             const deltaX = point.x - startPointRef.current.x;
             const deltaY = point.y - startPointRef.current.y;
@@ -572,9 +611,11 @@ export default function EditorCanvas() {
         getHandleAtPoint,
         getPointAtPosition,
         getShapeAtPoint,
+        isAddPointMode,
+        setAddPointPosition,
     ]);
 
-    // Mouse up handler
+    // Обработчик отпускания кнопки мыши
     const handlePointerUp = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
         (e.currentTarget as HTMLCanvasElement).releasePointerCapture(e.pointerId);
 
@@ -589,7 +630,45 @@ export default function EditorCanvas() {
         editPointIndexRef.current = null;
     }, [mode, addToHistory]);
 
-    // Keyboard handler
+    // Обработчик двойного клика для добавления точек
+    const handleDoubleClick = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+        const point = getDeviceCoordinates(e.clientX, e.clientY);
+        
+        if (!selectedShapeId) return;
+        
+        const shape = shapes.find(s => s.id === selectedShapeId);
+        if (!shape) return;
+
+        // Проверка, является ли фигура PathBezier
+        if (shape.constructor.name === 'PathBezier') {
+            const pathBezier = shape as PathBezier;
+            
+            // Проверка нажатия Ctrl - удаление точки
+            if (e.ctrlKey || e.metaKey) {
+                const pointIndex = getPointAtPosition(shape, point.x, point.y);
+                if (pointIndex !== null) {
+                    pathBezier.removePoint(pointIndex);
+                    const updatedShapes = [...shapes];
+                    setShapes(updatedShapes);
+                    addToHistoryDirect(updatedShapes, selectedShapeId);
+                }
+                return;
+            }
+            
+            // Преобразование координат устройства в локальные координаты
+            const localPoint = pathBezier.transformPointToLocal(point.x, point.y);
+            if (!localPoint) return;
+            
+            // Вставка новой точки рядом с позицией клика
+            pathBezier.insertPointNear(localPoint);
+            
+            const updatedShapes = [...shapes];
+            setShapes(updatedShapes);
+            addToHistoryDirect(updatedShapes, selectedShapeId);
+        }
+    }, [selectedShapeId, shapes, getDeviceCoordinates, addToHistoryDirect, getPointAtPosition]);
+
+    // Обработчик клавиатуры
     const handleKeyDown = useCallback((e: KeyboardEvent) => {
         if (e.key === 'Delete') {
             e.preventDefault();
@@ -601,30 +680,35 @@ export default function EditorCanvas() {
             } else {
                 undo();
             }
+        } else if (e.key === 'Escape') {
+            // Выход из режима добавления точки
+            if (isAddPointMode) {
+                toggleAddPointMode();
+            }
         }
-    }, [deleteSelected, undo, redo]);
+    }, [deleteSelected, undo, redo, isAddPointMode, toggleAddPointMode]);
 
-    // Handle resize operation
+    // Обработка операции изменения размера
     const handleResize = (shape: Shape, point: Point2D, handle: ResizeHandle, startData: ShapeStartData) => {
         if (!startData.width || !startData.height) return;
 
-        // Calculate delta from start point
+        // Вычисление дельты от начальной точки
         const deltaX = point.x - (startPointRef.current?.x || 0);
         const deltaY = point.y - (startPointRef.current?.y || 0);
 
-        // Calculate new bounds based on handle direction
+        // Вычисление новых границ на основе направления ручки
         let newMinX = startData.x - startData.width / 2;
         let newMinY = startData.y - startData.height / 2;
         let newMaxX = startData.x + startData.width / 2;
         let newMaxY = startData.y + startData.height / 2;
 
-        // Apply delta based on which handle is being dragged
+        // Применение дельты в зависимости от того, какую ручку тянут
         if (handle === 'nw' || handle === 'n' || handle === 'ne') newMinY += deltaY;
         if (handle === 'se' || handle === 's' || handle === 'sw') newMaxY += deltaY;
         if (handle === 'nw' || handle === 'w' || handle === 'sw') newMinX += deltaX;
         if (handle === 'ne' || handle === 'e' || handle === 'se') newMaxX += deltaX;
 
-        // Enforce minimum size
+        // Принудительный минимальный размер
         const newWidth = newMaxX - newMinX;
         const newHeight = newMaxY - newMinY;
 
@@ -643,20 +727,20 @@ export default function EditorCanvas() {
             }
         }
 
-        // Calculate new scale factors based on the change in bounds
+        // Вычисление новых коэффициентов масштабирования на основе изменения границ
         const newScaleX = newWidth / startData.width;
         const newScaleY = newHeight / startData.height;
 
-        // Apply the new scale while preserving the rotation
+        // Применение нового масштаба с сохранением вращения
         shape.transform.scaleX = startData.scaleX * newScaleX;
         shape.transform.scaleY = startData.scaleY * newScaleY;
 
-        // Update center position
+        // Обновление позиции центра
         shape.transform.x = (newMinX + newMaxX) / 2;
         shape.transform.y = (newMinY + newMaxY) / 2;
     };
 
-    // Handle rotate operation
+    // Обработка операции вращения
     const handleRotate = (shape: Shape, point: Point2D, startData: ShapeStartData) => {
         const bounds = shape.getBounds();
         if (!bounds) return;
@@ -669,7 +753,7 @@ export default function EditorCanvas() {
         shape.transform.rotation = startData.rotation + deltaAngle;
     };
 
-    // Handle point editing
+    // Обработка редактирования точки
     const handleEditPoint = (shape: Shape, point: Point2D, pointIndex: number) => {
         const localPoint = shape.transformPointToLocal(point.x, point.y);
         if (!localPoint) return;
@@ -677,10 +761,12 @@ export default function EditorCanvas() {
         shape.setControlPoint(pointIndex, localPoint);
     };
 
-    // Keep refs in sync with state for rendering
+    // Синхронизация refs с состоянием для рендеринга
     const shapesRef = useRef<Shape[]>([]);
     const selectedShapeIdRef = useRef<number | null>(null);
     const hoveredShapeIdRef = useRef<number | null>(null);
+    const addPointPositionRef = useRef<Point2D | null>(null);
+    const hoveredPointIndexRef = useRef<number | null>(null);
 
     useEffect(() => {
         shapesRef.current = shapes;
@@ -694,7 +780,15 @@ export default function EditorCanvas() {
         hoveredShapeIdRef.current = hoveredShapeId;
     }, [hoveredShapeId]);
 
-    // Rendering
+    useEffect(() => {
+        addPointPositionRef.current = addPointPosition;
+    }, [addPointPosition]);
+
+    useEffect(() => {
+        hoveredPointIndexRef.current = hoveredPointIndex;
+    }, [hoveredPointIndex]);
+
+    // Рендеринг
     useEffect(() => {
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -717,11 +811,11 @@ export default function EditorCanvas() {
 
             renderer.beginFrame(true);
 
-            // Render shapes
+            // Отрисовка фигур
             for (const shape of shapesRef.current) {
                 shape.drawRaster(renderer);
                 
-                // Render hover glow
+                // Отрисовка свечения при наведении
                 if (shape.id === hoveredShapeIdRef.current && shape.id !== selectedShapeIdRef.current && hoveredShapeIdRef.current !== null) {
                     const bounds = shape.getBounds();
                     if (bounds) {
@@ -736,7 +830,7 @@ export default function EditorCanvas() {
                 }
             }
 
-            // Render selection UI
+            // Отрисовка UI выделения
             const selectedShape = selectedShapeIdRef.current ? shapesRef.current.find(s => s.id === selectedShapeIdRef.current) : null;
             if (selectedShape) {
                 renderSelectionUI(renderer, selectedShape);
@@ -757,12 +851,12 @@ export default function EditorCanvas() {
         };
     }, []);
 
-    // Render selection UI
+    // Отрисовка UI выделения
     const renderSelectionUI = (renderer: RasterRenderer, shape: Shape) => {
         const bounds = shape.getBounds();
         if (!bounds) return;
 
-        // Draw dashed selection border
+        // Отрисовка пунктирной рамки выделения
         const corners: Point2D[] = [
             { x: bounds.minX, y: bounds.minY },
             { x: bounds.maxX, y: bounds.minY },
@@ -772,7 +866,7 @@ export default function EditorCanvas() {
 
         drawDashedPolygon(renderer, [...corners, corners[0]], { r: 0, g: 100, b: 200, a: 255 }, 2);
 
-        // Draw resize handles
+        // Отрисовка ручек изменения размера
         const handles = getShapeBoundsCorners(shape);
         if (handles) {
             for (const handle of handles) {
@@ -780,7 +874,7 @@ export default function EditorCanvas() {
             }
         }
 
-        // Draw rotation handle
+        // Отрисовка ручки вращения
         const topMid = getShapeBoundsCorners(shape)?.[1];
         if (topMid) {
             const center = { x: bounds.centerX, y: bounds.centerY };
@@ -790,18 +884,23 @@ export default function EditorCanvas() {
             drawHandle(renderer, { x: rotHandleX, y: rotHandleY }, true);
         }
 
-        // Draw control points for shapes with getControlPoints
+        // Отрисовка контрольных точек для фигур с getControlPoints
         const controlPoints = shape.getControlPoints?.();
         if (controlPoints) {
             for (let i = 0; i < controlPoints.length; i++) {
                 const devicePoint = shape.transformPointToDevice(controlPoints[i].x, controlPoints[i].y);
-                const isHovered = hoveredPointIndex === i;
+                const isHovered = hoveredPointIndexRef.current === i;
                 drawControlPoint(renderer, devicePoint, isHovered);
             }
         }
+
+        // Показ превью для добавления точки на PathBezier
+        if (shape.constructor.name === 'PathBezier' && addPointPositionRef.current) {
+            drawAddPointPreview(renderer, addPointPositionRef.current);
+        }
     };
 
-    // Draw a handle square
+    // Отрисовка квадратной ручки
     const drawHandle = (renderer: RasterRenderer, pos: Point2D, isRotation: boolean) => {
         const color = isRotation ? { r: 255, g: 150, b: 0, a: 255 } : { r: 0, g: 150, b: 255, a: 255 };
         const size = HANDLE_SIZE;
@@ -817,7 +916,7 @@ export default function EditorCanvas() {
         renderer.strokePolygon(corners, { r: 255, g: 255, b: 255, a: 255 }, 1);
     };
 
-    // Draw a control point circle
+    // Отрисовка круглой контрольной точки
     const drawControlPoint = (renderer: RasterRenderer, pos: Point2D, isHovered: boolean) => {
         const radius = isHovered ? 6 : 4;
         const color = isHovered ? { r: 255, g: 200, b: 0, a: 255 } : { r: 150, g: 150, b: 255, a: 255 };
@@ -835,7 +934,26 @@ export default function EditorCanvas() {
         renderer.fillPolygon(points, color);
     };
 
-    // Draw dashed polygon
+    // Отрисовка превью круга для добавления новой точки
+    const drawAddPointPreview = (renderer: RasterRenderer, pos: Point2D) => {
+        const radius = 8;
+        const color = { r: 0, g: 255, b: 100, a: 200 };
+
+        const steps = 12;
+        const points: Point2D[] = [];
+        for (let i = 0; i < steps; i++) {
+            const theta = (i / steps) * 2 * Math.PI;
+            points.push({
+                x: pos.x + radius * Math.cos(theta),
+                y: pos.y + radius * Math.sin(theta),
+            });
+        }
+
+        renderer.fillPolygon(points, color);
+        renderer.strokePolygon(points, { r: 255, g: 255, b: 255, a: 255 }, 1);
+    };
+
+    // Отрисовка пунктирного полигона
     const drawDashedPolygon = (renderer: RasterRenderer, points: Point2D[], color: any, width: number) => {
         const dashLength = 5;
         const gapLength = 3;
@@ -863,13 +981,15 @@ export default function EditorCanvas() {
         }
     };
 
-    // Update cursor based on hover state
+    // Обновление курсора на основе состояния наведения
     useEffect(() => {
         const canvas = canvasRef.current;
         if (!canvas) return;
 
         let cursor = 'default';
-        if (hoveredHandle && hoveredHandle !== 'rotate') {
+        if (isAddPointMode) {
+            cursor = 'crosshair';
+        } else if (hoveredHandle && hoveredHandle !== 'rotate') {
             const cursorMap: Record<string, string> = {
                 nw: 'nwse-resize',
                 n: 'ns-resize',
@@ -888,9 +1008,9 @@ export default function EditorCanvas() {
         }
 
         canvas.style.cursor = cursor;
-    }, [hoveredHandle, hoveredPointIndex]);
+    }, [hoveredHandle, hoveredPointIndex, isAddPointMode]);
 
-    // Setup keyboard listener
+    // Установка слушателя клавиатуры
     useEffect(() => {
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
@@ -898,7 +1018,7 @@ export default function EditorCanvas() {
 
     return (
         <div className="flex flex-col gap-4 w-full h-full bg-slate-900 text-white">
-            {/* Toolbar */}
+            {/* Панель инструментов */}
             <div className="flex gap-2 p-2 bg-slate-800 border-b border-slate-700 flex-wrap">
                 <button
                     onClick={createRectangle}
@@ -971,29 +1091,39 @@ export default function EditorCanvas() {
                 >
                     Замкнуть/Разомкнуть
                 </button>
+                <button
+                    onClick={toggleAddPointMode}
+                    disabled={selectedShapeId === null || (shapes.find(s => s.id === selectedShapeId)?.constructor.name ?? '') !== 'PathBezier'}
+                    className={`px-3 py-1 rounded text-sm disabled:opacity-50 ${
+                        isAddPointMode ? 'bg-green-700' : 'bg-green-600 hover:bg-green-700'
+                    }`}
+                >
+                    Добавить точку
+                </button>
             </div>
 
             <div className="flex flex-1 overflow-hidden gap-2 p-2">
-                {/* Canvas */}
+                {/* Канвас */}
                 <div ref={containerRef} className="flex-1 bg-black border border-slate-700 rounded overflow-hidden relative" style={{ minHeight: '300px' }}>
                     <canvas
                         ref={canvasRef}
                         onPointerDown={handlePointerDown}
                         onPointerMove={handlePointerMove}
                         onPointerUp={handlePointerUp}
+                        onDoubleClick={handleDoubleClick}
                         style={{
                             display: 'block',
                             width: '100%',
                             height: '100%',
                         }}
                     />
-                    {/* Coordinate display */}
+                    {/* Отображение координат */}
                     <div className="absolute bottom-2 right-2 bg-black bg-opacity-70 px-3 py-1 rounded text-xs text-gray-300 font-mono">
                         X: {Math.round(cursorPos.x)}, Y: {Math.round(cursorPos.y)}
                     </div>
                 </div>
 
-                {/* Layers Panel */}
+                {/* Панель слоев */}
                 <aside className="w-64 bg-slate-800 border border-slate-700 rounded p-3 overflow-y-auto">
                     <h3 className="font-bold mb-2">Слои</h3>
                     {shapes.length === 0 ? (
